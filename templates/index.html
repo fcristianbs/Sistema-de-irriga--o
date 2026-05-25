@@ -1,0 +1,779 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Painel de Irrigação Inteligente - ESP32</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="stylesheet" href="/static/css/style.css">
+</head>
+
+<body>
+
+    <!-- Navbar -->
+    <nav class="navbar glass-nav sticky-top py-3">
+        <div class="container-fluid px-4">
+            <h4 class="mb-0 fw-bold d-flex align-items-center gap-3">
+                <span style="color: var(--accent-color)">🌱</span> Painel de Irrigação
+            </h4>
+            <div class="d-flex gap-3">
+                <button onclick="simularDados()" class="btn btn-premium btn-sm px-4">⚡ Simular Dados</button>
+                <button onclick="atualizarTudo()" class="btn btn-outline-light btn-sm px-3">🔄 Atualizar</button>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container-fluid p-4">
+        <!-- Linha da Média Geral -->
+        <div class="row g-3 justify-content-center mb-4">
+            <div class="col-md-5 col-lg-4">
+                <div class="stat-card text-center">
+                    <p class="text-secondary small fw-bold mb-1">MÉDIA GERAL DE UMIDADE</p>
+                    <h1 class="fw-bold mb-1 text-info" style="font-size: 3rem;">
+                        <span id="average-value">0.0</span><span style="font-size: 1.8rem; font-weight: 500;">%</span>
+                    </h1>
+                    <div class="mt-2 small text-success" id="average-status">
+                        Aguardando sensores...
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-5 col-lg-4">
+                <div class="stat-card text-center">
+                    <p class="text-secondary small fw-bold mb-1">TOTAL DE ÁGUA CONSUMIDA (L)</p>
+                    <h1 class="fw-bold mb-1 text-info" style="font-size: 3rem;">
+                        <span id="total-liters">0.0</span><span style="font-size: 1.8rem; font-weight: 500;">L</span>
+                    </h1>
+                    <div class="mt-2 small text-success" id="consumption-status">
+                        Dados de consumo.
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Seção de Gauges dos Sensores -->
+        <div class="row mb-4">
+            <div class="col-12">
+                <h5 class="fw-bold mb-3 d-flex align-items-center gap-2">
+                    <span>💧</span> Leituras por Sensor
+                </h5>
+                <div class="sensors-grid" id="sensors-container">
+                    <!-- Gerado Dinamicamente -->
+                </div>
+                <div id="no-sensors-msg" class="text-center py-5 d-none">
+                    <div class="display-1 opacity-10 mb-3">📡</div>
+                    <p class="text-secondary">Nenhum sensor de umidade ativo ainda.<br>Envie dados da API ou clique em "Simular Dados" no topo.</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Seção de Válvulas -->
+        <div class="row mb-4">
+            <div class="col-12">
+                <h5 class="fw-bold mb-3 d-flex align-items-center gap-2">
+                    <span>🚰</span> Válvulas de Irrigação
+                </h5>
+                <div class="valves-grid" id="valves-container">
+                    <!-- Gerado Dinamicamente -->
+                </div>
+                <div id="no-valves-msg" class="text-center py-5 d-none">
+                    <div class="display-1 opacity-10 mb-3">📭</div>
+                    <p class="text-secondary">Nenhuma válvula ativa ainda.<br>Clique em "Simular Dados" no topo para carregar válvulas de teste.</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Seção do Gráfico Histórico -->
+        <div class="row">
+            <div class="col-12">
+                <div class="chart-container shadow-lg">
+                    <div class="chart-header">
+                        <h6 class="fw-bold mb-0">Histórico de Umidade do Solo (Últimas 24 Horas)</h6>
+                        <select class="chart-selector" id="sensor-select" onchange="renderizarHistorico()">
+                            <option value="all">Todos os Sensores (Sobrepostos)</option>
+                        </select>
+                    </div>
+                    <div style="position: relative; height: 350px;">
+                        <canvas id="moistureChart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let chartInstance = null;
+        let sensorData = []; // Últimas leituras
+        let valveData = []; // Válvulas
+        let rawHistoryData = []; // Histórico de leituras
+        const gaugeArcLength = 188.5; // Comprimento do arco SVG (270 graus com raio 40)
+        let activeSelectValue = 'all';
+
+        // Predefinição de cores vibrantes para o gráfico de linhas
+        const sensorColors = [
+            { border: '#38bdf8', bg: 'rgba(56, 189, 248, 0.05)' },
+            { border: '#10b981', bg: 'rgba(16, 185, 129, 0.05)' },
+            { border: '#f59e0b', bg: 'rgba(245, 158, 11, 0.05)' },
+            { border: '#ec4899', bg: 'rgba(236, 72, 153, 0.05)' },
+            { border: '#8b5cf6', bg: 'rgba(139, 92, 246, 0.05)' },
+            { border: '#ef4444', bg: 'rgba(239, 68, 68, 0.05)' }
+        ];
+
+        async function atualizarTudo() {
+            try {
+                await carregarSensores();
+                await carregarValvulas();
+                await carregarHistorico();
+                await carregarConsumo();
+            } catch (e) {
+                console.error("Erro na atualização automática:", e);
+            }
+        }
+
+        async function initDashboard() {
+            await atualizarTudo();
+            setInterval(atualizarTudo, 5000);
+        }
+
+        async function carregarSensores() {
+            const res = await fetch('/api/sensors/latest');
+            const data = await res.json();
+            if (data.sucesso) {
+                sensorData = data.sensors;
+                document.getElementById('average-value').innerText = data.average.toFixed(1);
+                
+                const avgStatus = document.getElementById('average-status');
+                if (sensorData.length === 0) {
+                    avgStatus.innerText = 'Aguardando leituras...';
+                    avgStatus.className = 'mt-2 small text-secondary';
+                } else if (data.average < 30) {
+                    avgStatus.innerText = '⚠️ Média Geral Seca - Requer Irrigação';
+                    avgStatus.className = 'mt-2 small text-danger fw-bold';
+                } else if (data.average < 70) {
+                    avgStatus.innerText = '✅ Umidade Ideal';
+                    avgStatus.className = 'mt-2 small text-success fw-bold';
+                } else {
+                    avgStatus.innerText = '💧 Solo Saturado / Molhado';
+                    avgStatus.className = 'mt-2 small text-info fw-bold';
+                }
+                
+                renderizarGauges();
+                atualizarDropdown();
+            }
+        }
+
+        async function carregarHistorico() {
+            const res = await fetch('/api/readings?hours=24');
+            const data = await res.json();
+            if (data.sucesso) {
+                rawHistoryData = data.readings;
+                renderizarHistorico();
+            }
+        }
+async function carregarConsumo() {
+    try {
+        const res = await fetch('/api/water/consumed');
+        const data = await res.json();
+        if (data.sucesso) {
+            document.getElementById('total-liters').innerText = data.total_liters.toFixed(2);
+        } else {
+            console.error('Erro ao obter consumo:', data.mensagem);
+        }
+    } catch (e) {
+        console.error('Erro ao buscar consumo:', e);
+    }
+}
+
+        function renderizarGauges() {
+            const container = document.getElementById('sensors-container');
+            const msg = document.getElementById('no-sensors-msg');
+            
+            if (sensorData.length === 0) {
+                container.innerHTML = '';
+                msg.classList.remove('d-none');
+                return;
+            }
+            msg.classList.add('d-none');
+
+            sensorData.forEach(sensor => {
+                let card = document.getElementById(`card-${sensor.id}`);
+                const moisture = sensor.moisture;
+                const percentageStr = moisture.toFixed(1);
+                
+                // Determina a cor do gauge baseado no valor
+                let strokeColor = 'var(--danger)';
+                let statusText = 'Seco';
+                let statusClass = 'text-danger';
+                if (moisture > 70) {
+                    strokeColor = 'var(--accent-color)';
+                    statusText = 'Encharcado';
+                    statusClass = 'text-info';
+                } else if (moisture >= 30) {
+                    strokeColor = 'var(--success)';
+                    statusText = 'Ideal';
+                    statusClass = 'text-success';
+                }
+
+                // Cálculo do offset
+                const dashoffset = gaugeArcLength - (gaugeArcLength * (moisture / 100));
+                
+                // Formatação do tempo
+                const lastSeenStr = formatarUltimaVez(sensor.last_seen);
+
+                if (!card) {
+                    // Cria o card se não existir
+                    card = document.createElement('div');
+                    card.id = `card-${sensor.id}`;
+                    card.className = 'sensor-card';
+                    card.innerHTML = `
+                        <div class="gauge-wrapper">
+                            <svg viewBox="0 0 100 100" class="gauge-svg">
+                                <defs>
+                                    <linearGradient id="grad-${sensor.id}" x1="0%" y1="100%" x2="100%" y2="0%">
+                                        <stop offset="0%" stop-color="#ef4444" />
+                                        <stop offset="50%" stop-color="#10b981" />
+                                        <stop offset="100%" stop-color="#38bdf8" />
+                                    </linearGradient>
+                                </defs>
+                                <path class="gauge-track" d="M 21.72 78.28 A 40 40 0 1 1 78.28 78.28" />
+                                <path class="gauge-value" id="val-${sensor.id}" d="M 21.72 78.28 A 40 40 0 1 1 78.28 78.28" 
+                                      stroke="${strokeColor}" stroke-dasharray="${gaugeArcLength}" stroke-dashoffset="${dashoffset}" />
+                                <text x="50" y="47" class="gauge-text" id="text-percent-${sensor.id}">${percentageStr}%</text>
+                                <text x="50" y="65" class="gauge-label ${statusClass}" id="text-status-${sensor.id}">${statusText}</text>
+                            </svg>
+                        </div>
+                        <div class="sensor-title-container">
+                            <span class="sensor-name" id="name-${sensor.id}">${sensor.name}</span>
+                            <button onclick="renomearSensor('${sensor.id}', '${sensor.name}')" class="edit-btn" title="Renomear">✏️</button>
+                        </div>
+                        <div class="sensor-id">ID: ${sensor.id}</div>
+                        <div class="sensor-time" id="time-${sensor.id}">${lastSeenStr}</div>
+                    `;
+                    container.appendChild(card);
+                } else {
+                    // Apenas atualiza os valores existentes para evitar flicker
+                    const path = document.getElementById(`val-${sensor.id}`);
+                    path.setAttribute('stroke', strokeColor);
+                    path.setAttribute('stroke-dashoffset', dashoffset);
+                    
+                    document.getElementById(`text-percent-${sensor.id}`).innerText = `${percentageStr}%`;
+                    
+                    const statusEl = document.getElementById(`text-status-${sensor.id}`);
+                    statusEl.innerText = statusText;
+                    statusEl.className = `gauge-label ${statusClass}`;
+                    
+                    document.getElementById(`name-${sensor.id}`).innerText = sensor.name;
+                    document.getElementById(`time-${sensor.id}`).innerText = lastSeenStr;
+                }
+            });
+            
+            // Remove cards de sensores que não existem mais (se houver deleção)
+            const currentIds = sensorData.map(s => `card-${s.id}`);
+            Array.from(container.children).forEach(child => {
+                if (!currentIds.includes(child.id)) {
+                    child.remove();
+                }
+            });
+        }
+
+        function atualizarDropdown() {
+            const select = document.getElementById('sensor-select');
+            
+            // Salva a seleção atual antes de atualizar
+            activeSelectValue = select.value;
+            
+            // Cria um set de sensores atuais
+            const sensorIds = sensorData.map(s => s.id);
+            
+            // Mantém apenas opções que existem, além da primeira 'all'
+            const existingOptions = Array.from(select.options);
+            
+            // Remove opções antigas que não são 'all' e não estão no sensorData
+            existingOptions.forEach(opt => {
+                if (opt.value !== 'all' && !sensorIds.includes(opt.value)) {
+                    select.removeChild(opt);
+                }
+            });
+            
+            // Adiciona novas opções
+            sensorData.forEach(sensor => {
+                let opt = select.querySelector(`option[value="${sensor.id}"]`);
+                if (!opt) {
+                    opt = document.createElement('option');
+                    opt.value = sensor.id;
+                    select.appendChild(opt);
+                }
+                opt.innerText = sensor.name;
+            });
+            
+            // Restaura o valor selecionado
+            select.value = activeSelectValue;
+        }
+
+        function renderizarHistorico() {
+            const selectValue = document.getElementById('sensor-select').value;
+            const ctx = document.getElementById('moistureChart').getContext('2d');
+            
+            if (rawHistoryData.length === 0) {
+                if (chartInstance) chartInstance.destroy();
+                return;
+            }
+
+            // Agrupamento temporal para deixar o gráfico legível e sincronizado (bins de 10 min)
+            const binMinutes = 10;
+            const now = new Date();
+            const timeLimit = new Date(now.getTime() - 24 * 60 * 60 * 1000); // 24 horas atrás
+            
+            // Cria os bins chronologicamente
+            const bins = [];
+            let tempTime = new Date(timeLimit.getTime());
+            // Alinha com o inicio do bin
+            tempTime.setMinutes(Math.floor(tempTime.getMinutes() / binMinutes) * binMinutes, 0, 0);
+            
+            while (tempTime <= now) {
+                bins.push(new Date(tempTime));
+                tempTime.setMinutes(tempTime.getMinutes() + binMinutes);
+            }
+
+            const formatLabel = (d) => {
+                return d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+            };
+            const binLabels = bins.map(formatLabel);
+
+            // Filtra os sensores a desenhar
+            let activeDevices = [];
+            if (selectValue === 'all') {
+                activeDevices = sensorData.map(s => ({ id: s.id, name: s.name }));
+            } else {
+                const s = sensorData.find(x => x.id === selectValue);
+                if (s) activeDevices.push({ id: s.id, name: s.name });
+            }
+
+            // Mapeia histórico em leituras
+            const deviceDataSeries = {};
+            activeDevices.forEach(d => {
+                deviceDataSeries[d.id] = new Array(bins.length).fill(null);
+            });
+
+            // Popula os bins com a leitura mais próxima
+            rawHistoryData.forEach(read => {
+                if (!deviceDataSeries[read.device_id]) return;
+                
+                // Converte timestamp string para Date
+                // Nota: SQLite salva como UTC por padrão
+                const readDate = new Date(read.timestamp.replace(' ', 'T') + 'Z'); 
+                
+                // Apenas se estiver no limite de 24h
+                if (readDate >= timeLimit) {
+                    // Acha o bin correspondente
+                    const diffMs = readDate - timeLimit;
+                    const binIdx = Math.floor(diffMs / (binMinutes * 60 * 1000));
+                    if (binIdx >= 0 && binIdx < bins.length) {
+                        // Se for null ou se o dado atual for mais perto do centro do bin
+                        if (deviceDataSeries[read.device_id][binIdx] === null) {
+                            deviceDataSeries[read.device_id][binIdx] = read.moisture;
+                        } else {
+                            // Média simples se houver mais de uma leitura no mesmo bin
+                            deviceDataSeries[read.device_id][binIdx] = (deviceDataSeries[read.device_id][binIdx] + read.moisture) / 2;
+                        }
+                    }
+                }
+            });
+
+            // Interpolação/Forward-fill para evitar buracos na linha do gráfico
+            activeDevices.forEach(d => {
+                let lastKnown = null;
+                const arr = deviceDataSeries[d.id];
+                for (let i = 0; i < arr.length; i++) {
+                    if (arr[i] !== null) {
+                        lastKnown = arr[i];
+                    } else if (lastKnown !== null) {
+                        arr[i] = lastKnown; // Preenche buracos
+                    }
+                }
+            });
+
+            // Cria os datasets
+            const datasets = activeDevices.map((d, index) => {
+                const colorTheme = sensorColors[index % sensorColors.length];
+                return {
+                    label: d.name,
+                    data: deviceDataSeries[d.id],
+                    borderColor: colorTheme.border,
+                    backgroundColor: colorTheme.bg,
+                    fill: selectValue !== 'all', // Preenche se for individual
+                    tension: 0.4,
+                    pointRadius: 1,
+                    spanGaps: true
+                };
+            });
+
+            if (chartInstance) {
+                chartInstance.destroy();
+            }
+
+            chartInstance = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: binLabels,
+                    datasets: datasets
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        x: {
+                            grid: { color: 'rgba(255, 255, 255, 0.05)' },
+                            ticks: { color: 'var(--text-secondary)', maxTicksLimit: 12 }
+                        },
+                        y: {
+                            min: 0,
+                            max: 100,
+                            grid: { color: 'rgba(255, 255, 255, 0.05)' },
+                            ticks: { color: 'var(--text-secondary)' }
+                        }
+                    },
+                    plugins: {
+                        legend: {
+                            display: true,
+                            labels: { color: 'var(--text-primary)', boxWidth: 12 }
+                        }
+                    }
+                }
+            });
+        }
+
+        async function renomearSensor(id, currentName) {
+            const novoNome = prompt(`Escolha um nome amigável para o sensor "${currentName}":`, currentName);
+            if (novoNome && novoNome.trim() !== '' && novoNome !== currentName) {
+                try {
+                    const res = await fetch('/api/sensors/rename', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ device_id: id, name: novoNome.trim() })
+                    });
+                    const data = await res.json();
+                    if (data.sucesso) {
+                        await atualizarTudo();
+                    } else {
+                        alert("Erro: " + data.mensagem);
+                    }
+                } catch (e) {
+                    alert("Erro ao renomear o sensor.");
+                }
+            }
+        }
+
+        async function simularDados() {
+            try {
+                const res = await fetch('/api/simulate', { method: 'POST' });
+                const data = await res.json();
+                if (data.sucesso) {
+                    await atualizarTudo();
+                } else {
+                    alert("Erro ao simular dados.");
+                }
+            } catch (e) {
+                alert("Erro ao simular dados.");
+            }
+        }
+
+        function formatarUltimaVez(dateStr) {
+            if (!dateStr) return 'Sem leitura';
+            // Converte UTC string do SQLite para local time
+            const localDate = new Date(dateStr.replace(' ', 'T') + 'Z');
+            const diffMs = new Date() - localDate;
+            const diffMin = Math.floor(diffMs / 1000 / 60);
+
+            if (diffMin < 1) return 'Agora mesmo';
+            if (diffMin < 60) return `Há ${diffMin} min`;
+            
+            const diffHours = Math.floor(diffMin / 60);
+            if (diffHours < 24) return `Há ${diffHours} h`;
+            
+            return localDate.toLocaleDateString('pt-BR') + ' ' + localDate.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+        }
+
+        async function carregarValvulas() {
+            try {
+                const res = await fetch('/api/valves/latest');
+                const data = await res.json();
+                if (data.sucesso) {
+                    valveData = data.valves;
+                    renderizarValvulas();
+                }
+            } catch (e) {
+                console.error("Erro ao carregar válvulas:", e);
+            }
+        }
+
+        function renderizarValvulas() {
+            const container = document.getElementById('valves-container');
+            const msg = document.getElementById('no-valves-msg');
+            
+            if (valveData.length === 0) {
+                container.innerHTML = '';
+                msg.classList.remove('d-none');
+                return;
+            }
+            msg.classList.add('d-none');
+            
+            valveData.forEach(valve => {
+                let card = document.getElementById(`valve-card-${valve.id}`);
+                const activeClass = valve.state === 1 ? 'active' : '';
+                const lastSeenStr = formatarUltimaVez(valve.last_seen);
+                
+                // Formata informação de agendamento
+                let scheduleHtml = '';
+                if (valve.schedule) {
+                    const localTime = new Date(valve.schedule.start_time.replace(' ', 'T') + 'Z');
+                    const timeStr = localTime.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+                    const dateStr = localTime.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+                    const durMin = Math.round(valve.schedule.duration / 60);
+                    const durStr = durMin > 0 ? `${durMin} min` : `${valve.schedule.duration} seg`;
+                    
+                    scheduleHtml = `
+                        <div class="schedule-info-box">
+                            <span>📅 Rega em ${dateStr} às ${timeStr} (${durStr})</span>
+                            <button onclick="cancelarAgendamento('${valve.id}')" class="btn btn-link p-0 text-danger" style="font-size:0.75rem;text-decoration:none;" title="Cancelar Agendamento">❌</button>
+                        </div>
+                    `;
+                }
+
+                // Lista de Checkboxes dos sensores
+                let sensorCheckboxesHtml = '';
+                sensorData.forEach(sensor => {
+                    const isChecked = valve.sensors.includes(sensor.id) ? 'checked' : '';
+                    sensorCheckboxesHtml += `
+                        <div class="sensor-checkbox-item">
+                            <input type="checkbox" id="chk-${valve.id}-${sensor.id}" value="${sensor.id}" ${isChecked} 
+                                   onchange="atualizarVinculos('${valve.id}')">
+                            <label for="chk-${valve.id}-${sensor.id}">${sensor.name}</label>
+                        </div>
+                    `;
+                });
+                if (sensorData.length === 0) {
+                    sensorCheckboxesHtml = '<div class="text-secondary small text-center py-2">Sem sensores ativos</div>';
+                }
+
+                if (!card) {
+                    card = document.createElement('div');
+                    card.id = `valve-card-${valve.id}`;
+                    card.className = 'valve-card';
+                    card.innerHTML = `
+                        <div class="valve-svg-container">
+                            <svg viewBox="0 0 100 100" class="valve-svg ${activeClass}" id="svg-valve-${valve.id}">
+                                <!-- Cano de Fundo -->
+                                <rect x="5" y="46" width="90" height="8" rx="2" class="valve-pipe" />
+                                <rect x="5" y="42" width="6" height="16" fill="#475569" />
+                                <rect x="89" y="42" width="6" height="16" fill="#475569" />
+                                <!-- Corpo da Válvula -->
+                                <circle cx="50" cy="50" r="16" class="valve-body" />
+                                <rect x="46" y="32" width="8" height="14" class="valve-body" />
+                                <!-- Manivela (gira quando ativa) -->
+                                <g class="valve-handle" id="handle-valve-${valve.id}">
+                                    <rect x="30" y="28" width="40" height="6" rx="2" />
+                                    <circle cx="50" cy="31" r="3" fill="#0f172a" />
+                                </g>
+                                <!-- Gotas de Água caindo -->
+                                <circle cx="35" cy="65" r="2" class="water-drop water-drop-1" />
+                                <circle cx="50" cy="65" r="2.5" class="water-drop water-drop-2" />
+                                <circle cx="65" cy="65" r="2" class="water-drop water-drop-3" />
+                            </svg>
+                        </div>
+                        <div class="sensor-title-container">
+                            <span class="sensor-name" id="valve-name-${valve.id}">${valve.name}</span>
+                            <button onclick="renomearValvula('${valve.id}', '${valve.name}')" class="edit-btn" title="Renomear Válvula">✏️</button>
+                        </div>
+                        <div class="sensor-id text-center mb-2">ID: ${valve.id}</div>
+                        
+                        <div class="valve-switch-container">
+                            <span class="small fw-bold">CONTROLE MANUAL</span>
+                            <div class="form-check form-switch m-0">
+                                <input class="form-check-input" type="checkbox" role="switch" id="switch-valve-${valve.id}" 
+                                       ${valve.state === 1 ? 'checked' : ''} onchange="toggleValveState('${valve.id}', this.checked)">
+                            </div>
+                        </div>
+
+                        <div class="sensor-binding-title">Sensores Vinculados</div>
+                        <div class="sensor-checkbox-list" id="binding-list-${valve.id}">
+                            ${sensorCheckboxesHtml}
+                        </div>
+
+                        <div class="schedule-form">
+                            <div class="schedule-title">Agendar Irrigação</div>
+                            <div class="schedule-inputs">
+                                <input type="datetime-local" class="schedule-input-time" id="sched-time-${valve.id}">
+                                <input type="number" class="schedule-input-duration" id="sched-dur-${valve.id}" placeholder="Seg" min="1">
+                            </div>
+                            <button onclick="agendarValve('${valve.id}')" class="btn btn-premium btn-sm w-100 py-1" style="font-size: 0.8rem;">Programar Rega</button>
+                            <div id="sched-info-${valve.id}">
+                                ${scheduleHtml}
+                            </div>
+                        </div>
+                        <div class="sensor-time text-center mt-3" id="valve-time-${valve.id}">Último sinal: ${lastSeenStr}</div>
+                    `;
+                    container.appendChild(card);
+                } else {
+                    const svg = document.getElementById(`svg-valve-${valve.id}`);
+                    if (valve.state === 1) {
+                        svg.classList.add('active');
+                    } else {
+                        svg.classList.remove('active');
+                    }
+
+                    document.getElementById(`valve-name-${valve.id}`).innerText = valve.name;
+                    document.getElementById(`valve-time-${valve.id}`).innerText = `Último sinal: ${lastSeenStr}`;
+                    
+                    const sw = document.getElementById(`switch-valve-${valve.id}`);
+                    if (document.activeElement !== sw) {
+                        sw.checked = (valve.state === 1);
+                    }
+
+                    document.getElementById(`sched-info-${valve.id}`).innerHTML = scheduleHtml;
+
+                    const checkboxList = document.getElementById(`binding-list-${valve.id}`);
+                    if (!checkboxList.contains(document.activeElement)) {
+                        checkboxList.innerHTML = sensorCheckboxesHtml;
+                    }
+                }
+            });
+            
+            const currentIds = valveData.map(v => `valve-card-${v.id}`);
+            Array.from(container.children).forEach(child => {
+                if (!currentIds.includes(child.id)) {
+                    child.remove();
+                }
+            });
+        }
+
+        async function toggleValveState(id, checked) {
+            const state = checked ? 1 : 0;
+            try {
+                const res = await fetch('/api/valves/toggle', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ valve_id: id, state: state })
+                });
+                const data = await res.json();
+                if (data.sucesso) {
+                    const svg = document.getElementById(`svg-valve-${id}`);
+                    if (checked) svg.classList.add('active');
+                    else svg.classList.remove('active');
+                } else {
+                    alert("Erro: " + data.mensagem);
+                    document.getElementById(`switch-valve-${id}`).checked = !checked;
+                }
+            } catch (e) {
+                alert("Erro ao alterar estado da válvula.");
+                document.getElementById(`switch-valve-${id}`).checked = !checked;
+            }
+        }
+
+        async function atualizarVinculos(valveId) {
+            const list = document.getElementById(`binding-list-${valveId}`);
+            const checkedBoxes = list.querySelectorAll('input[type="checkbox"]:checked');
+            const sensors = Array.from(checkedBoxes).map(cb => cb.value);
+            
+            try {
+                const res = await fetch('/api/valves/link', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ valve_id: valveId, sensors: sensors })
+                });
+                const data = await res.json();
+                if (!data.sucesso) {
+                    alert("Erro ao salvar vínculos: " + data.mensagem);
+                }
+            } catch (e) {
+                console.error("Erro na vinculação de sensores:", e);
+            }
+        }
+
+        async function agendarValve(valveId) {
+            const timeInput = document.getElementById(`sched-time-${valveId}`).value;
+            const durInput = document.getElementById(`sched-dur-${valveId}`).value;
+            
+            if (!timeInput || !durInput) {
+                alert("Por favor, preencha a data/hora e a duração (em segundos) da rega.");
+                return;
+            }
+            
+            const localDate = new Date(timeInput);
+            const utcYear = localDate.getUTCFullYear();
+            const utcMonth = String(localDate.getUTCMonth() + 1).padStart(2, '0');
+            const utcDay = String(localDate.getUTCDate()).padStart(2, '0');
+            const utcHours = String(localDate.getUTCHours()).padStart(2, '0');
+            const utcMinutes = String(localDate.getUTCMinutes()).padStart(2, '0');
+            const utcSeconds = "00";
+            
+            const utcString = `${utcYear}-${utcMonth}-${utcDay} ${utcHours}:${utcMinutes}:${utcSeconds}`;
+            
+            try {
+                const res = await fetch('/api/valves/schedule', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        valve_id: valveId,
+                        start_time: utcString,
+                        duration: parseInt(durInput)
+                    })
+                });
+                const data = await res.json();
+                if (data.sucesso) {
+                    document.getElementById(`sched-time-${valveId}`).value = '';
+                    document.getElementById(`sched-dur-${valveId}`).value = '';
+                    await carregarValvulas();
+                } else {
+                    alert("Erro: " + data.mensagem);
+                }
+            } catch (e) {
+                alert("Erro ao salvar agendamento.");
+            }
+        }
+
+        async function cancelarAgendamento(valveId) {
+            if (confirm("Deseja cancelar o agendamento desta válvula?")) {
+                try {
+                    const res = await fetch('/api/valves/schedule/cancel', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ valve_id: valveId })
+                    });
+                    const data = await res.json();
+                    if (data.sucesso) {
+                        await carregarValvulas();
+                    }
+                } catch (e) {
+                    alert("Erro ao cancelar agendamento.");
+                }
+            }
+        }
+
+        async function renomearValvula(id, currentName) {
+            const novoNome = prompt(`Escolha um nome amigável para a válvula "${currentName}":`, currentName);
+            if (novoNome && novoNome.trim() !== '' && novoNome !== currentName) {
+                try {
+                    const res = await fetch('/api/valves/rename', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ valve_id: id, name: novoNome.trim() })
+                    });
+                    const data = await res.json();
+                    if (data.sucesso) {
+                        await atualizarTudo();
+                    } else {
+                        alert("Erro: " + data.mensagem);
+                    }
+                } catch (e) {
+                    alert("Erro ao renomear a válvula.");
+                }
+            }
+        }
+
+        window.onload = initDashboard;
+    </script>
+</body>
+
+</html>

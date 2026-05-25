@@ -1,0 +1,472 @@
+:root {
+    --bg-dark: #0f172a;
+    --card-bg: #1e293b;
+    --text-primary: #f8fafc;
+    --text-secondary: #94a3b8;
+    --accent-color: #38bdf8;
+    --success: #10b981;
+    --warning: #f59e0b;
+    --danger: #ef4444;
+}
+
+body {
+    background-color: var(--bg-dark);
+    color: var(--text-primary);
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    min-height: 100vh;
+}
+
+/* Glassmorphism Navbar */
+.glass-nav {
+    background: rgba(15, 23, 42, 0.8);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid #334155;
+    z-index: 1000;
+}
+
+/* Stat Cards */
+.stat-card {
+    background-color: var(--card-bg);
+    border-radius: 16px;
+    padding: 1.5rem;
+    border: 1px solid #334155;
+    transition: all 0.3s ease;
+}
+
+.stat-card:hover {
+    transform: translateY(-5px);
+    border-color: var(--accent-color);
+}
+
+/* Gauge Area Styling */
+.sensors-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 1.5rem;
+    margin-bottom: 2rem;
+}
+
+.sensor-card {
+    background-color: var(--card-bg);
+    border-radius: 16px;
+    border: 1px solid #334155;
+    padding: 1.5rem;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    transition: all 0.3s ease;
+}
+
+.sensor-card:hover {
+    transform: translateY(-5px);
+    border-color: var(--accent-color);
+    box-shadow: 0 10px 20px rgba(56, 189, 248, 0.05);
+}
+
+/* SVG Gauge Styling */
+.gauge-wrapper {
+    position: relative;
+    width: 150px;
+    height: 150px;
+    margin-bottom: 1rem;
+}
+
+.gauge-svg {
+    width: 100%;
+    height: 100%;
+}
+
+.gauge-bg {
+    stroke: #1e293b; /* Slightly darker than card bg */
+    stroke-width: 8;
+    fill: none;
+}
+
+.gauge-track {
+    stroke: #334155;
+    stroke-width: 8;
+    fill: none;
+    stroke-linecap: round;
+}
+
+.gauge-value {
+    stroke-width: 8;
+    fill: none;
+    stroke-linecap: round;
+    transition: stroke-dashoffset 0.8s cubic-bezier(0.4, 0, 0.2, 1), stroke 0.8s ease;
+}
+
+.gauge-text {
+    font-size: 22px;
+    font-weight: 700;
+    fill: var(--text-primary);
+    text-anchor: middle;
+    dominant-baseline: middle;
+}
+
+.gauge-label {
+    font-size: 9px;
+    fill: var(--text-secondary);
+    text-anchor: middle;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
+
+/* Chart Container */
+.chart-container {
+    background-color: var(--card-bg);
+    border-radius: 16px;
+    padding: 1.5rem;
+    border: 1px solid #334155;
+    height: 450px;
+    margin-bottom: 2rem;
+}
+
+.chart-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 1.5rem;
+}
+
+.chart-selector {
+    background-color: #0f172a;
+    color: var(--text-primary);
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 0.4rem 1rem;
+    font-size: 0.9rem;
+    outline: none;
+    transition: border-color 0.2s;
+}
+
+.chart-selector:focus {
+    border-color: var(--accent-color);
+}
+
+/* Custom Scrollbar */
+.scroll-custom::-webkit-scrollbar {
+    width: 6px;
+}
+
+.scroll-custom::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.scroll-custom::-webkit-scrollbar-thumb {
+    background: #334155;
+    border-radius: 10px;
+}
+
+/* Edit Name Input */
+.sensor-title-container {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    margin-top: 0.5rem;
+    width: 100%;
+}
+
+.sensor-name {
+    font-weight: 600;
+    font-size: 1.1rem;
+    color: var(--text-primary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 150px;
+}
+
+.edit-btn {
+    background: none;
+    border: none;
+    color: var(--text-secondary);
+    cursor: pointer;
+    font-size: 0.85rem;
+    padding: 0.2rem;
+    transition: color 0.2s;
+}
+
+.edit-btn:hover {
+    color: var(--accent-color);
+}
+
+.sensor-id {
+    font-size: 0.8rem;
+    color: var(--text-secondary);
+    font-family: monospace;
+}
+
+.sensor-time {
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+    margin-top: 0.25rem;
+}
+
+/* Pulse animation for active simulation or state */
+@keyframes pulse {
+    0% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.7; transform: scale(0.98); }
+    100% { opacity: 1; transform: scale(1); }
+}
+
+.pulse-animation {
+    animation: pulse 2s infinite ease-in-out;
+}
+
+/* Premium Button style */
+.btn-premium {
+    background: linear-gradient(135deg, #38bdf8, #2563eb);
+    color: white;
+    border: none;
+    border-radius: 8px;
+    font-weight: 600;
+    transition: all 0.2s ease;
+    padding: 0.4rem 1.2rem;
+}
+
+.btn-premium:hover {
+    opacity: 0.9;
+    transform: scale(1.02);
+}
+
+/* Valves Section Styling */
+.valves-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    gap: 1.5rem;
+    margin-bottom: 2rem;
+}
+
+.valve-card {
+    background-color: var(--card-bg);
+    border-radius: 16px;
+    border: 1px solid #334155;
+    padding: 1.5rem;
+    display: flex;
+    flex-direction: column;
+    transition: all 0.3s ease;
+}
+
+.valve-card:hover {
+    transform: translateY(-5px);
+    border-color: var(--accent-color);
+    box-shadow: 0 10px 20px rgba(56, 189, 248, 0.05);
+}
+
+/* Animated Valve SVG */
+.valve-svg-container {
+    width: 90px;
+    height: 90px;
+    margin: 0 auto 0.75rem;
+    position: relative;
+}
+
+.valve-svg {
+    width: 100%;
+    height: 100%;
+}
+
+.valve-pipe {
+    fill: #475569;
+}
+
+.valve-body {
+    fill: #334155;
+    stroke: #475569;
+    stroke-width: 2;
+}
+
+.valve-handle {
+    fill: var(--danger);
+    stroke: #7f1d1d;
+    stroke-width: 1.5;
+    transform-origin: 50px 35px;
+    transition: fill 0.5s ease, stroke 0.5s ease, transform 0.5s ease;
+}
+
+.valve-svg.active .valve-handle {
+    fill: var(--success);
+    stroke: #064e3b;
+    animation: spinHandle 3s linear infinite;
+}
+
+@keyframes spinHandle {
+    100% { transform: rotate(360deg); }
+}
+
+/* Water drop animation */
+.water-drop {
+    fill: var(--accent-color);
+    opacity: 0;
+}
+
+.valve-svg.active .water-drop-1 {
+    animation: dropFall 1.2s infinite linear;
+}
+
+.valve-svg.active .water-drop-2 {
+    animation: dropFall 1.2s infinite linear 0.4s;
+}
+
+.valve-svg.active .water-drop-3 {
+    animation: dropFall 1.2s infinite linear 0.8s;
+}
+
+@keyframes dropFall {
+    0% {
+        transform: translateY(0) scale(0.6);
+        opacity: 0;
+    }
+    20% {
+        opacity: 0.8;
+    }
+    80% {
+        opacity: 0.8;
+    }
+    100% {
+        transform: translateY(22px) scale(0.4);
+        opacity: 0;
+    }
+}
+
+/* Valve controls */
+.valve-switch-container {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: #0f172a;
+    padding: 0.6rem 1rem;
+    border-radius: 12px;
+    margin-bottom: 1rem;
+    border: 1px solid #1e293b;
+}
+
+/* Custom Checkbox styles for sensor binding */
+.sensor-binding-title {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--text-secondary);
+    margin-bottom: 0.4rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
+
+.sensor-checkbox-list {
+    background: #0f172a;
+    border: 1px solid #1e293b;
+    border-radius: 12px;
+    padding: 0.6rem;
+    max-height: 110px;
+    overflow-y: auto;
+    margin-bottom: 1rem;
+}
+
+.sensor-checkbox-item {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.85rem;
+    margin-bottom: 0.3rem;
+    color: var(--text-primary);
+}
+
+.sensor-checkbox-item:last-child {
+    margin-bottom: 0;
+}
+
+.sensor-checkbox-item input[type="checkbox"] {
+    appearance: none;
+    width: 15px;
+    height: 15px;
+    border: 1.5px solid #475569;
+    border-radius: 4px;
+    background-color: transparent;
+    cursor: pointer;
+    display: grid;
+    place-content: center;
+    transition: background-color 0.2s, border-color 0.2s;
+}
+
+.sensor-checkbox-item input[type="checkbox"]:checked {
+    background-color: var(--accent-color);
+    border-color: var(--accent-color);
+}
+
+.sensor-checkbox-item input[type="checkbox"]:checked::before {
+    content: "✓";
+    font-size: 10px;
+    color: #0f172a;
+    font-weight: bold;
+}
+
+.sensor-checkbox-item label {
+    cursor: pointer;
+    user-select: none;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* Schedule form styling */
+.schedule-form {
+    border-top: 1px solid #334155;
+    padding-top: 1rem;
+}
+
+.schedule-title {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--text-secondary);
+    margin-bottom: 0.4rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
+
+.schedule-inputs {
+    display: flex;
+    gap: 0.4rem;
+    margin-bottom: 0.4rem;
+}
+
+.schedule-input-time {
+    flex: 2;
+    background-color: #0f172a;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    color: var(--text-primary);
+    padding: 0.3rem 0.5rem;
+    font-size: 0.8rem;
+    outline: none;
+}
+
+.schedule-input-duration {
+    flex: 1;
+    background-color: #0f172a;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    color: var(--text-primary);
+    padding: 0.3rem 0.5rem;
+    font-size: 0.8rem;
+    outline: none;
+}
+
+.schedule-input-time:focus, .schedule-input-duration:focus {
+    border-color: var(--accent-color);
+}
+
+.schedule-info-box {
+    background: rgba(56, 189, 248, 0.05);
+    border: 1px solid rgba(56, 189, 248, 0.15);
+    border-radius: 8px;
+    padding: 0.4rem 0.6rem;
+    font-size: 0.75rem;
+    color: var(--accent-color);
+    margin-top: 0.4rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+

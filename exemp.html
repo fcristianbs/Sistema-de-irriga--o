@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Painel Admin - Scanner COSAMPA</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root {
+            --bg-dark: #0f172a;
+            --card-bg: #1e293b;
+            --text-primary: #f8fafc;
+            --accent-color: #38bdf8;
+            --success: #10b981;
+            --warning: #f59e0b;
+            --danger: #ef4444;
+        }
+
+        body {
+            background-color: var(--bg-dark);
+            color: var(--text-primary);
+            font-family: 'Inter', system-ui, -apple-system, sans-serif;
+            min-height: 100vh;
+        }
+
+        .stat-card {
+            background-color: var(--card-bg);
+            border-radius: 16px;
+            padding: 1.2rem;
+            border: 1px solid #334155;
+            transition: all 0.3s ease;
+            height: 100%;
+        }
+
+        .stat-card:hover {
+            transform: translateY(-5px);
+            border-color: var(--accent-color);
+        }
+
+        .chart-container {
+            background-color: var(--card-bg);
+            border-radius: 16px;
+            padding: 1.5rem;
+            border: 1px solid #334155;
+            height: 400px;
+        }
+
+        .log-container {
+            background-color: #000;
+            border-radius: 12px;
+            padding: 1rem;
+            height: 500px;
+            overflow-y: auto;
+            font-family: 'Fira Code', 'Courier New', monospace;
+            font-size: 0.85rem;
+            border: 1px solid #334155;
+        }
+
+        .log-entry {
+            margin-bottom: 4px;
+            border-left: 3px solid transparent;
+            padding-left: 8px;
+        }
+
+        .log-time {
+            color: #64748b;
+            margin-right: 10px;
+        }
+
+        .log-info {
+            color: #38bdf8;
+        }
+
+        .log-success {
+            color: #10b981;
+            border-left-color: #10b981;
+        }
+
+        .log-warning {
+            color: #f59e0b;
+            border-left-color: #f59e0b;
+        }
+
+        .log-error {
+            color: #ef4444;
+            border-left-color: #ef4444;
+        }
+
+        .btn-premium {
+            background: linear-gradient(135deg, #38bdf8, #2563eb);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            padding: 10px 20px;
+            font-weight: 600;
+            transition: all 0.2s ease;
+        }
+
+        .btn-premium:hover {
+            opacity: 0.9;
+            transform: scale(1.02);
+            color: white;
+        }
+
+        .glass-nav {
+            background: rgba(15, 23, 42, 0.8);
+            backdrop-filter: blur(12px);
+            border-bottom: 1px solid #334155;
+            z-index: 1000;
+        }
+
+        .table-premium {
+            background-color: var(--card-bg);
+            color: var(--text-primary);
+            border-collapse: separate;
+            border-spacing: 0 8px;
+        }
+
+        .table-premium tbody tr {
+            background-color: rgba(255, 255, 255, 0.03);
+            transition: all 0.2s ease;
+        }
+
+        .table-premium td {
+            border: none;
+            padding: 1rem;
+            vertical-align: middle;
+        }
+
+        .scroll-custom::-webkit-scrollbar {
+            width: 6px;
+        }
+
+        .scroll-custom::-webkit-scrollbar-track {
+            background: transparent;
+        }
+
+        .scroll-custom::-webkit-scrollbar-thumb {
+            background: #334155;
+            border-radius: 10px;
+        }
+
+        @keyframes pulse {
+            0% {
+                opacity: 1;
+                transform: scale(1);
+            }
+
+            50% {
+                opacity: 0.7;
+                transform: scale(0.98);
+            }
+
+            100% {
+                opacity: 1;
+                transform: scale(1);
+            }
+        }
+
+        .pulse-animation {
+            animation: pulse 2s infinite ease-in-out;
+        }
+    </style>
+</head>
+
+<body>
+
+    <nav class="navbar glass-nav sticky-top py-3">
+        <div class="container-fluid px-4">
+            <h4 class="mb-0 fw-bold d-flex align-items-center gap-3">
+                <span style="color: var(--accent-color)">💎</span> Painel Administrativo COSAMPA
+            </h4>
+            <div class="d-flex gap-3">
+                <a href="/drive" class="btn btn-outline-light btn-sm px-4">📁 Voltar ao Drive</a>
+                <button onclick="toggleRobo()" id="btnStatusRobo" class="btn btn-danger btn-sm px-4">Pausar
+                    Robô</button>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container-fluid p-4">
+        <div class="row g-3">
+            <!-- 1. OBRAS NA FILA -->
+            <div class="col-md-2">
+                <div class="stat-card">
+                    <p class="text-secondary small fw-bold mb-1">NA FILA</p>
+                    <h2 class="fw-bold mb-0" id="stat-fila">0</h2>
+                    <div class="mt-2 small text-warning" id="stat-processando-texto">
+                        Idle
+                    </div>
+                </div>
+            </div>
+
+            <!-- 2. OBRAS NO SISTEMA -->
+            <div class="col-md-3">
+                <div class="stat-card">
+                    <p class="text-secondary small fw-bold mb-1">PROJETOS NO DRIVE</p>
+                    <h2 class="fw-bold mb-0" id="stat-total">0</h2>
+                    <div class="mt-2 small text-success">
+                        <span id="stat-concluidos">0</span> Concluídos |
+                        <span id="stat-docs" class="text-info">0</span> Imagens
+                    </div>
+                </div>
+            </div>
+
+            <!-- 3. ARMAZENAMENTO -->
+            <div class="col-md-3">
+                <div class="stat-card">
+                    <p class="text-secondary small fw-bold mb-1">DISCO VPS</p>
+                    <h2 class="fw-bold mb-0" id="stat-disco-percent">0%</h2>
+                    <div class="progress mt-2" style="height: 4px; background: rgba(255,255,255,0.1);">
+                        <div id="stat-disco-bar" class="progress-bar bg-info" style="width: 0%"></div>
+                    </div>
+                    <div class="mt-1 small text-secondary d-flex justify-content-between" style="font-size: 0.7rem;">
+                        <span>Livre: <span id="stat-disco-livre">0</span> GB</span>
+                        <span>Total: <span id="stat-disco-total">0</span> GB</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 4. SAÚDE DO SERVIDOR -->
+            <div class="col-md-2">
+                <div class="stat-card text-center">
+                    <p class="text-secondary small fw-bold mb-1">USO RAM</p>
+                    <h2 class="fw-bold mb-0" id="stat-ram">0%</h2>
+                    <div class="mt-2 small" id="stat-robo-status">
+                        ATIVO
+                    </div>
+                </div>
+            </div>
+
+            <!-- 5. BOTÕES RÁPIDOS -->
+            <div class="col-md-2">
+                <div class="stat-card d-flex flex-column justify-content-center gap-2">
+                    <button onclick="triggerMining()" class="btn btn-premium btn-sm">📡 Mineração</button>
+                    <button onclick="alert('Limpeza iniciada!')" class="btn btn-outline-secondary btn-sm">🧹
+                        Limpeza</button>
+                </div>
+            </div>
+
+            <!-- Gráfico -->
+            <div class="col-lg-8 mt-4">
+                <div class="chart-container shadow-lg">
+                    <h6 class="fw-bold mb-4">Volume de Coleta de Dados (Últimos 30 dias)</h6>
+                    <canvas id="coletaChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Logs em Tempo Real -->
+            <div class="col-lg-4 mt-4">
+                <div class="chart-container shadow-lg d-flex flex-column">
+                    <div class="d-flex justify-content-between align-items-center mb-4">
+                        <h6 class="fw-bold mb-0">System Logs (Live)</h6>
+                        <button class="btn btn-link btn-sm text-secondary p-0"
+                            onclick="carregarLogs()">Atualizar</button>
+                    </div>
+                    <div class="log-container flex-grow-1 scroll-custom" id="log-window">
+                    </div>
+                </div>
+            </div>
+
+            <!-- Fila -->
+            <div class="col-12 mt-4">
+                <div class="chart-container shadow-lg d-flex flex-column" style="height: auto; max-height: 600px;">
+                    <div class="d-flex justify-content-between align-items-center mb-4">
+                        <h6 class="fw-bold mb-0">Fila de Processamento Automático</h6>
+                        <div class="d-flex gap-2">
+                            <button onclick="carregarFila(true)" class="btn btn-outline-secondary btn-sm">🔄 Atualizar
+                                Fila</button>
+                            <button onclick="limparFila()" class="btn btn-outline-danger btn-sm">🧹 Limpar Fila</button>
+                        </div>
+                    </div>
+                    <div class="table-responsive scroll-custom" style="overflow-y: auto;" id="container-fila"
+                        onscroll="checarScrollFila(this)">
+                        <table class="table table-premium mb-0">
+                            <thead>
+                                <tr>
+                                    <th>CÓDIGO / OBRA</th>
+                                    <th>STATUS</th>
+                                    <th>LIMITE RUNRUN.IT</th>
+                                    <th class="text-end">AÇÕES</th>
+                                </tr>
+                            </thead>
+                            <tbody id="fila-corpo">
+                            </tbody>
+                        </table>
+                    </div>
+                    <div id="fila-vazia" class="text-center py-5 d-none">
+                        <div class="display-1 opacity-10 mb-3">📭</div>
+                        <p class="text-secondary">Nenhuma obra na fila no momento.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let myChart = null;
+
+        async function initDashboard() {
+            await carregarStats();
+            await carregarLogs();
+            await carregarFila();
+            await checarStatusRobo();
+            setInterval(() => {
+                carregarStats();
+                carregarLogs();
+                carregarFila();
+            }, 10000);
+        }
+
+        async function carregarStats() {
+            try {
+                const res = await fetch('/api/admin/stats');
+                const data = await res.json();
+                if (data.sucesso) {
+                    document.getElementById('stat-total').innerText = data.total;
+                    document.getElementById('stat-concluidos').innerText = data.concluidos;
+                    document.getElementById('stat-docs').innerText = data.total_docs;
+                    document.getElementById('stat-fila').innerText = data.na_fila;
+                    document.getElementById('stat-processando-texto').innerText = data.processando_agora ? `Ativo: #${data.processando_agora}` : 'Robô Ocioso';
+
+                    document.getElementById('stat-disco-percent').innerText = data.disco.percent + '%';
+                    document.getElementById('stat-disco-livre').innerText = data.disco.livre;
+                    document.getElementById('stat-disco-total').innerText = data.disco.total;
+                    document.getElementById('stat-disco-bar').style.width = data.disco.percent + '%';
+
+                    document.getElementById('stat-ram').innerText = data.uso_ram + '%';
+
+                    if (JSON.stringify({ labels: data.labels, valores: data.valores }) !== window.lastChartData) {
+                        renderChart(data.labels, data.valores);
+                        window.lastChartData = JSON.stringify({ labels: data.labels, valores: data.valores });
+                    }
+                }
+            } catch (e) { }
+        }
+
+        function renderChart(labels, valores) {
+            const ctx = document.getElementById('coletaChart').getContext('2d');
+            if (myChart) myChart.destroy();
+            myChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: labels.map(l => l.split('-').reverse().slice(0, 2).join('/')),
+                    datasets: [{
+                        label: 'Obras Coletadas',
+                        data: valores,
+                        borderColor: '#38bdf8',
+                        backgroundColor: 'rgba(56, 189, 248, 0.1)',
+                        fill: true,
+                        tension: 0.4
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } }
+                }
+            });
+        }
+
+        async function carregarLogs() {
+            try {
+                const res = await fetch('/api/admin/logs');
+                const data = await res.json();
+                if (data.sucesso) {
+                    const logWindow = document.getElementById('log-window');
+                    logWindow.innerHTML = '';
+                    data.logs.forEach(log => {
+                        const div = document.createElement('div');
+                        div.className = `log-entry log-${log.nivel.toLowerCase()}`;
+                        div.innerHTML = `<span class="log-time">[${log.data}]</span> <span>${log.mensagem}</span>`;
+                        logWindow.appendChild(div);
+                    });
+                }
+            } catch (e) { }
+        }
+
+        let paginaFila = 1;
+        let carregandoFila = false;
+        let temMaisFila = true;
+
+        async function carregarFila(reset = false) {
+            if (reset) {
+                paginaFila = 1;
+                temMaisFila = true;
+                document.getElementById('fila-corpo').innerHTML = '';
+            }
+            if (carregandoFila || !temMaisFila) return;
+            carregandoFila = true;
+            try {
+                const res = await fetch(`/api/status_fila?page=${paginaFila}&per_page=30`);
+                const data = await res.json();
+                if (data.sucesso) {
+                    const corpo = document.getElementById('fila-corpo');
+                    const vazia = document.getElementById('fila-vazia');
+                    if (paginaFila === 1 && data.fila.length === 0) {
+                        vazia.classList.remove('d-none');
+                    } else {
+                        vazia.classList.add('d-none');
+                        data.fila.forEach(item => {
+                            const tr = document.createElement('tr');
+                            let statusHtml = item.status === 'PROCESSANDO' ? '<span class="badge bg-primary pulse-animation">Processando...</span>' :
+                                (item.status === 'ERRO' ? `<span class="badge bg-danger" title="${item.erro || 'Erro desconhecido'}">Falha</span>` : '<span class="badge bg-secondary">Aguardando</span>');
+
+                            let actionBtns = `<button onclick="cancelarObra('${item.codigo}')" class="btn btn-sm btn-outline-danger" title="Remover">🗑️</button>`;
+                            if (item.status === 'ERRO') {
+                                actionBtns = `<button onclick="reprocessarObra('${item.codigo}')" class="btn btn-sm btn-outline-warning me-2" title="Tentar Novamente (Final da Fila)">🔄</button>` + actionBtns;
+                            }
+
+                            tr.innerHTML = `<td><div class="fw-bold" style="color:var(--accent-color)">#${item.codigo}</div><div class="small text-secondary">${item.nome || ''}</div></td><td>${statusHtml}</td><td>${item.data_limite || '--'}</td><td class="text-end">${actionBtns}</td>`;
+                            corpo.appendChild(tr);
+                        });
+                    }
+                    temMaisFila = data.has_next;
+                    paginaFila++;
+                }
+            } catch (e) { } finally { carregandoFila = false; }
+        }
+
+        async function checarStatusRobo() {
+            try {
+                const res = await fetch('/api/status_robo');
+                const data = await res.json();
+                const btn = document.getElementById('btnStatusRobo');
+                const stat = document.getElementById('stat-robo-status');
+                if (data.status === 'PAUSADO') {
+                    btn.innerText = "Retomar Robô"; btn.className = "btn btn-success btn-sm px-4";
+                    stat.innerText = "PAUSADO"; stat.className = "small text-danger fw-bold";
+                } else {
+                    btn.innerText = "Pausar Robô"; btn.className = "btn btn-danger btn-sm px-4";
+                    stat.innerText = "ATIVO"; stat.className = "small text-success fw-bold";
+                }
+            } catch (e) { }
+        }
+
+        async function toggleRobo() { await fetch('/api/toggle_robo', { method: 'POST' }); checarStatusRobo(); }
+        async function triggerMining() { const res = await fetch('/api/admin/trigger_mining', { method: 'POST' }); const data = await res.json(); alert(data.msg); }
+        async function cancelarObra(codigo) { if (confirm(`Remover #${codigo}?`)) { await fetch(`/api/cancelar_fila/${codigo}`, { method: 'DELETE' }); carregarFila(true); } }
+        async function reprocessarObra(codigo) { if (confirm(`Enviar a obra #${codigo} para o final da fila para tentar novamente?`)) { await fetch(`/api/reprocessar_fila/${codigo}`, { method: 'POST' }); carregarFila(true); } }
+        async function limparFila() { if (confirm("Limpar toda a fila?")) { await fetch('/api/limpar_fila', { method: 'DELETE' }); carregarFila(true); } }
+
+        window.onload = initDashboard;
+    </script>
+</body>
+
+</html>
