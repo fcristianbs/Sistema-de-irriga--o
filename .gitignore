@@ -1,0 +1,22 @@
+﻿# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+env/
+.venv/
+venv/
+*.egg-info/
+# IDE / editor
+.vscode/
+.idea/
+*.sublime-project
+*.sublime-workspace
+# Dados sensíveis
+.env
+.env.example
+# PyCharm
+*.iml
+# Sistema operacional
+Thumbs.db
+.DS_Store
